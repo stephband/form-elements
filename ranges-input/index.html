@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="author" content="Stephen Band" />
+    <meta name="description" content="Multi-handle range input built from four superimposed native range inputs." />
+    <meta name="viewport" content="width=device-width" />
+    <title>&lt;ranges-input&gt;</title>
+
+    <script type="importmap">{
+        "imports": {
+            "dom/":  "../../dom/modules/",
+            "fn/":   "../../fn/modules/",
+            "bolt/": "../../bolt/"
+        }
+    }</script>
+
+    <script title="debug">
+        window.rangesInputStylesheet = './shadow.css';
+    </script>
+
+    <style>
+        @import '../../bolt/elements/html.css';
+        @import '../../bolt/elements/type.css';
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            max-width: 44rem;
+            margin: 0 auto;
+            padding: 2rem 1.5rem;
+        }
+
+        ranges-input {
+            width: 100%;
+            margin-top: 1.5rem;
+        }
+
+        pre.log {
+            margin-top: 2rem;
+            padding: 0.75rem 1rem;
+            background: #f3f4f6;
+            border-radius: 0.25rem;
+            font-size: 0.8125rem;
+            min-height: 2.5rem;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>&lt;ranges-input&gt;</h1>
+
+    <ranges-input name="linear" min="0" max="1" ticks="0 0.2 0.4 0.6 0.8 1" value="0.1 0.3 0.7 0.9">
+        Linear
+    </ranges-input>
+
+    <ranges-input name="gainrange" min="-48dB" max="0dB" ticks="-∞dB -48dB -36dB -24dB -12dB -6dB 0dB" law="log-60dB" display="dB" value="-36dB -24dB -12dB -3dB">
+        Gain range
+    </ranges-input>
+
+    <ranges-input name="frequency" min="20" max="20000" ticks="20Hz 50Hz 100Hz 200Hz 500Hz 1kHz 2kHz 5kHz 10kHz 20kHz" law="log" display="Hz" value="80 200 2000 8000">
+        Frequency
+    </ranges-input>
+
+    <pre class="log" id="log">Drag any handle…</pre>
+
+    <script type="module">
+        import RangesInput from './module.js';
+        import events      from 'dom/events.js';
+
+        const log = document.getElementById('log');
+
+        // Log live input and change events from all <ranges-input> controls
+        events('input change', document)
+        .each((e) => {
+            if (!e.target || e.target.tagName !== 'RANGES-INPUT') return;
+            const vals = e.target.value.map((v) => Number(v.toPrecision(4)));
+            log.textContent = `${ e.type } [${ e.target.name }]: ${ JSON.stringify(vals) }`;
+        });
+    </script>
+</body>
+</html>

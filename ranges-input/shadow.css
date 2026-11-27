@@ -1,0 +1,94 @@
+
+@import '../range-input/shadow.css';
+
+/* Host grid lays all 4 range inputs on top of each other in the shared track cell */
+:host {
+    display: grid;
+}
+
+/* Superimpose all 4 inputs in the same grid cell and let clicks pass through tracks */
+:host > [type="range"] {
+    grid-area: track;
+    pointer-events: none;
+}
+
+/* Tracks ignore pointer events; bottom-most track paints the fade/full range gradient */
+[type="range"]::-webkit-slider-runnable-track {
+    pointer-events: none;
+}
+
+[type="range"]::-moz-range-track {
+    pointer-events: none;
+}
+
+[type="range"]::-ms-track {
+    pointer-events: none;
+}
+
+[type="range"]:first-of-type::-webkit-slider-runnable-track {
+    background: var(--track-background) linear-gradient(
+        to right,
+        transparent 0%,
+        transparent calc(var(--normal-0, 0) * 100%),
+        var(--value-color-start) calc(var(--normal-1, 0.25) * 100%),
+        var(--value-color-end) calc(var(--normal-2, 0.75) * 100%),
+        transparent calc(var(--normal-3, 1) * 100%),
+        transparent 100%
+    );
+}
+
+[type="range"]:first-of-type::-moz-range-track {
+    background: var(--track-background) linear-gradient(
+        to right,
+        transparent 0%,
+        transparent calc(var(--normal-0, 0) * 100%),
+        var(--value-color-start) calc(var(--normal-1, 0.25) * 100%),
+        var(--value-color-end) calc(var(--normal-2, 0.75) * 100%),
+        transparent calc(var(--normal-3, 1) * 100%),
+        transparent 100%
+    );
+}
+
+[type="range"]:first-of-type::-ms-track {
+    background: var(--track-background) linear-gradient(
+        to right,
+        transparent 0%,
+        transparent calc(var(--normal-0, 0) * 100%),
+        var(--value-color-start) calc(var(--normal-1, 0.25) * 100%),
+        var(--value-color-end) calc(var(--normal-2, 0.75) * 100%),
+        transparent calc(var(--normal-3, 1) * 100%),
+        transparent 100%
+    );
+}
+
+/* Keep upper inputs' tracks transparent so lower handles remain visible underneath */
+[type="range"] ~ [type="range"]::-webkit-slider-runnable-track {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+[type="range"] ~ [type="range"]::-moz-range-track {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+[type="range"] ~ [type="range"]::-ms-track {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* Handles remain directly interactive across all 4 stacked inputs */
+[type="range"]::-webkit-slider-thumb {
+    pointer-events: all;
+}
+
+[type="range"]::-moz-range-thumb {
+    pointer-events: all;
+}
+
+[type="range"]::-ms-thumb {
+    pointer-events: all;
+}
