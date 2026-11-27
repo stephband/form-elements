@@ -1,7 +1,7 @@
 
 :host {
     /** --track-height **/
-    --track-height: 0.5625rem;
+    --track-height: var(--track-size, 0.5625rem);
 
     /** --track-border **/
     --track-border: none;
@@ -42,7 +42,7 @@
     grid-template-rows:
         min-content
         min-content
-        minmax(1.5rem, min-content);
+        minmax(var(--handle-height), min-content);
     row-gap: 0;/*calc(0.1875rem + var(--label-input-margin));*/
 
     padding: 0;
@@ -73,7 +73,7 @@
 
 :host > [type="range"] {
     grid-area: track;
-    align-self: end;
+    align-self: center;
 
     /* Make the range input slightly wider than the control
        to allow range thumb to line up with label text */
@@ -95,6 +95,9 @@
     margin-left: -0.6875rem;
     /* Create some space from label and centres tick text in grid row */
     margin-top: 0.25rem;
+    /* Create space for handles to pass comfortably under */
+    margin-bottom: 0.125rem;
+
     width: 1.375rem;
     left: calc((0.5 * var(--handle-width) - var(--bleed)) + var(--normal-value) * (100% + 2 * var(--bleed) - var(--handle-width)));
 }
