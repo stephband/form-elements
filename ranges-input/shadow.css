@@ -16,6 +16,7 @@
 }
 
 :host > [part="output"] {
+    /* TEMP don't display output */
     display: none;
 }
 
