@@ -43,7 +43,7 @@
         min-content
         min-content
         minmax(1.5rem, min-content);
-    grid-row-gap: calc(0.1875rem + var(--label-input-margin));
+    row-gap: 0;/*calc(0.1875rem + var(--label-input-margin));*/
 
     padding: 0;
     box-shadow: none;
