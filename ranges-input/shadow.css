@@ -10,6 +10,13 @@
 :host > [type="range"] {
     grid-area: track;
     pointer-events: none;
+    width: auto;
+    /*margin: 0;
+    /*margin: 0 calc(-0.5 * var(--handle-width));*/
+}
+
+:host > [part="output"] {
+    display: none;
 }
 
 /* Tracks ignore pointer events; bottom-most track paints the fade/full range gradient */
