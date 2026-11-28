@@ -35,26 +35,26 @@ property is the corresponding data read from localStorage and parsed as JSON.
 
 
 
-import byAlphabet  from 'fn/by-alphabet.js';
-import get         from 'fn/get.js';
-import noop        from 'fn/noop.js';
-import overload    from 'fn/overload.js';
-import Signal      from 'fn/signal.js';
-import create      from 'dom/create.js';
-import delegate    from 'dom/delegate.js';
-import events      from 'dom/events.js';
-import updateNodes from 'dom/update-nodes.js';
-//import trigger  from 'dom/trigger.js';
-import element, { getInternals } from 'dom/element.js';
+import byAlphabet    from 'fn/by-alphabet.js';
+import noop          from 'fn/noop.js';
+import overload      from 'fn/overload.js';
+import Signal        from 'fn/signal.js';
+import slugify       from 'fn/slugify.js';
+import create        from 'dom/create.js';
+import element       from 'dom/element.js';
+import events        from 'dom/events.js';
+import requestDialog from 'dom/request-dialog.js';
+import updateNodes   from 'dom/update-nodes.js';
 import { createObjectAttribute, createStringAttribute } from 'dom/element/create-attribute.js';
 //import createStringProperty from 'dom/element/create-string-property.js';
 
-const S = String.prototype;
 const isTopWindow = (() => {
     // Test that we are not running in an iframe
     try { return window.self === window.top; }
     catch(e) { return false; }
 })();
+
+let anchor = 0;
 
 function downloadAs(filename, data) {
     // Create blob from json
@@ -91,133 +91,147 @@ async function saveAs(filename, data, id) {
     await writable.close();
 }
 
-function showDialog(select, internals, id) {
-    const data   = select.data;
-    const value  = select.value;
-    const prefix = select.prefix;
-    const dialog = select.getRootNode().getElementById(id) || document.getElementById(id);
-    if (!dialog) throw new Error(`Store as dialog not found id="${ id }"`);
-    dialog.showModal();
+async function showDialog(select, internals, id) {
+    // Set position anchor
+    const anchorname =  '--storage-select-anchor-' + (++anchor);
+    select.style['anchor-name'] = anchorname;
 
-    const stream = events('click', dialog).each(delegate({
-        '[name="store"]': (button, e) => {
-            const input = dialog.querySelector('[name="name"]');
-            const name  = input.value;
-            if (!name) throw new Error('Please give the setting a name');
+    // Wait for "name" input of dialog form
+    const userInput = await requestDialog(id, select.getRootNode(), anchorname);
+    if (!userInput || !userInput.name) {
+        select.value = select.filename ?
+            select.prefix + select.filename :
+            '' ;
 
-            // Store
-            const key = prefix + name;
-            localStorage.setItem(key, JSON.stringify(data));
+        return;
+    }
 
-            // Create an option for key so that select.value may be set
-            if (!select.querySelector('option[value="' + key + '"]')) {
-                let marker = select.querySelector('[name="$localstorage"]');
-                // Generate options for inserted values
-                let option;
-                // Scan through options until we find a place to insert alphabetically
-                while ((option = marker.nextElementSibling) && option.value && byAlphabet(option.value, key) !== -1) {
-                    marker = option;
-                }
-                // Insert new option
-                marker.after(create('option', { value: key, text: name }));
-            }
+    // Store
+    const name = userInput.name;
+    const key  = select.prefix + name;
+    localStorage.setItem(key, JSON.stringify(select.data));
 
-            // Update state and close dialog
-            select.value = key;
-            internals.filename = name;
-            dialog.close();
-            stream.stop();
-        },
+    // Create an option for key so that select.value may be set
+    if (!select.querySelector('option[value="' + CSS.escape(key) + '"]')) {
+        let marker = select.querySelector('[name="$localstorage"]')
+            || select.children[select.children.length - 1] ;
 
-        '[name="cancel"]': (button, e) => {
-            const key = prefix + internals.filename;
-            select.value = key;
-            dialog.close();
-            stream.stop();
+        // Generate options for inserted values
+        let option;
+        // Scan through options until we find a place to insert alphabetically
+        while ((option = marker.nextElementSibling) && option.value && byAlphabet(option.value, key) < 0) {
+            marker = option;
         }
-    }));
 
-    return dialog;
+        // Insert new option
+        marker.after(create('option', {
+            value: key,
+            text: name
+        }));
+    }
+
+    // Update state and close dialog
+    select.value = key;
+    select.filename = name;
 }
 
 export default element('<select is="storage-select">', {
-    construct: function(shadow, internals, data) {
+    construct: function(shadow, internals) {
+        // Block change events following input events
+        let handled = false;
+
+        // Option has been chosen, intercept special values
         events('input', this).each(overload((e) => e.target.value, {
             '': noop,
 
-            '$store': (e) => {
+            '$store': async (e) => {
+                // Mark as handled
+                handled = true;
+                e.stopImmediatePropagation();
                 // If there is no current name open the Store As dialog
-                if (!internals.filename) {
-                    const id = this.getAttribute('storagedialog');
-                    // Find dialog in local root or fallback to dialog in document
-                    const dialog = showDialog(this, internals, id);
+                if (!this.filename) {
                     // Return select to default state
                     this.value = '';
-                    // Input and change events are not cancelable, so if we
-                    // don't want other handlers to run we have no choice but
-                    // to stop propagation
-                    e.stopImmediatePropagation();
+                    // Find dialog in local root or fallback to dialog in document
+                    const id = this.getAttribute('storeasdialog');
+                    await showDialog(this, internals, id);
+                    // Return select to default state
+                    //this.value = '';
                     return;
                 }
-
                 // Compose name
-                const key = this.prefix + internals.filename;
+                const key = this.prefix + this.filename;
                 // Save under the current name
                 localStorage.setItem(key, JSON.stringify(this.data));
                 // Reselect the current option
                 this.value = key;
-                // Mark as handled
-                e.stopImmediatePropagation();
             },
 
-            '$store-as': (e) => {
-                const id = this.getAttribute('storagedialog');
-                // Find dialog in local root or fallback to dialog in document
-                const dialog = showDialog(this, internals, id);
-                // Return select to default state
-                this.value = '';
+            '$store-as': async (e) => {
                 // Mark as handled
+                handled = true;
                 e.stopImmediatePropagation();
-                return;
+                // Return select to default state?
+                this.value = '';
+                // Find dialog in local root or fallback to dialog in document
+                const id = this.getAttribute('storeasdialog');
+                await showDialog(this, internals, id);
+                // Return select to default state
+                //this.value = '';
             },
 
             '$delete': (e) => {
-                const key = this.prefix + internals.filename;
+                // Mark as handled
+                handled = true;
+                e.stopImmediatePropagation();
                 // Remove data from localStorage
+                const key = this.prefix + this.filename;
                 localStorage.removeItem(key);
                 // Remove option
-                this.querySelector('[value="' + key + '"]').remove();
+                this.querySelector(`[value="${ CSS.escape(key) }"]`).remove();
                 // Select default option
-                internals.filename = this.value = '';
-                // Mark as handled
-                e.stopImmediatePropagation();
+                this.filename = this.value = '';
             },
 
             '$save-as': async (e) => {
+                // Mark as handled
+                handled = true;
+                e.stopImmediatePropagation();
                 // Use the FileSystem API if available
                 if (isTopWindow && window.showSaveFilePicker) {
-                    saveAs(internals.filename + '.json', this.data, this.prefix);
+                    await saveAs(this.filename + '.json', this.data, slugify(this.prefix));
                 }
                 // Fall back to an automatically clicked download link
                 else {
-                    downloadAs(internals.filename + '.json', this.data);
+                    downloadAs(this.filename + '.json', this.data);
                 }
-                // Mark as handled
-                e.stopImmediatePropagation();
+
+                // Restore menu to file name
+                this.value = this.filename ?
+                    this.prefix + this.filename :
+                    '' ;
             },
 
             default: (e) => {
-                // If a prefixed option is has been selected...
-                if (!this.value.startsWith(this.prefix)) return;
+                // If not a prefixed option selected...
+                if (!this.value.startsWith(this.prefix)) {
+                    this.filename = '';
+                    return;
+                }
 
                 // then parse it as .data
                 const json = localStorage.getItem(this.value);
                 const data = JSON.parse(json);
-
-                internals.filename = this.value.slice(this.prefix.length);
+                this.filename = this.value.slice(this.prefix.length);
                 this.data = data;
             }
         }));
+
+        events('change', this).each((e) => {
+            if (!handled) return;
+            handled = false;
+            e.stopImmediatePropagation();
+        });
 
         // Update list of items from localStorage when select is focused
         events('focus', this).each(() => {
@@ -227,7 +241,7 @@ export default element('<select is="storage-select">', {
                 .filter((key) => key.startsWith(prefix))
                 .sort(byAlphabet);
 
-            let marker = this.querySelector('[name="$localstorage"]');
+            const marker = this.querySelector('[name="$localstorage"]');
             if (marker) updateNodes(values, this, marker.nextElementSibling,
                 // Create node from object
                 (value) => create('option', { value: value, text: value.slice(prefix.length) }),
@@ -239,28 +253,35 @@ export default element('<select is="storage-select">', {
         });
     },
 
-    connect: function(shadow, internals, data) {
+    connect: function() {
         // Return array of render signals
-        return Signal.frame(() => {
-            // Select default option and update state
-            internals.filename = this.value = '';
-            //this.data = null;
+        return [
+            Signal.tick(() => {
+                // Disable $store and $delete when a stored item is not selected
+                const { options, filename } = this;
+                let n = -1, option;
+                while (option = options[++n]) if (option.value === '$delete' || option.value === '$store') {
+                    option.disabled = !filename;
+                }
+            }),
 
-            // We want menu to start in default state, nothing selected (??)
-            this.value = '';
-            requestAnimationFrame(() => this.value = '');
-        });
+            Signal.frame(() => {
+                // Select default option and update state
+                this.filename = this.value = '';
+            })
+        ];
     }
 }, {
     // Reserve the prefix '$' for internal use
-    storagedialog: createStringAttribute('storagedialog', ''),
+    storeasdialog: createStringAttribute('storeasdialog', ''),
 
     // Reserve the prefix '$' for internal use
     prefix: createStringAttribute('prefix', '', (string) => {
         if (/^\$/.test(string)) throw new Error('<storage-select> prefix may not start with "$"');
         return string;
     }),
-    // Declare title property to make it an observable signal
+
+    // Declare filename property
     filename: createStringAttribute('filename'),
 
     // Data is the parsed data object from storage

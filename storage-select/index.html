@@ -39,10 +39,43 @@
 </head>
 
 <body class="4x-grid @1-6x-grid @2-7x-grid @3-9x-grid grid">
-    <file-menu prefix="harmoniser/" title="Settings"></file-menu>
+    <select is="storage-select" prefix="storage-select/" storeasdialog="store-as">
+        <option value selected disabled>Storage</option>
+        <hr/>
+        <option value="$store">Store</option>
+        <option value="$store-as">Store as&hellip;</option>
+        <option value="$delete">Delete</option>
+        <hr/>
+        <option value="$save-as">Save as&hellip;</option>
+        <hr name="$localstorage"/>
+        <option value="storage-select/not-in-storage">This is removed</option>
+        <option value="storage-select/nor-is-this">This is removed</option>
+        <hr/>
+        <option disabled>Disabled</option>
+        <hr/>
+        <optgroup label="Group name">
+            <option value="1">One</option>
+            <option value="2">Two</option>
+        </optgroup>
+    </select>
+
+    <dialog class="save-dialog" modal id="store-as">
+        <form method="dialog">
+            <label>Store as&hellip;</label>
+            <input type="text" name="name" placeholder="Name" required />
+            <div class="buttons-flex flex">
+                <button type="button" name="cancel">Close</button>
+                <button type="submit" name="store" value="Baffoon">Store</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog class="save-dialog" mode="modal" id="save-as">
+
+    </dialog>
 
     <script type="module">
-    import StorageSelect from './module.js';
+    import StorageSelect from './element.js';
     import events from 'dom/events.js';
 
     events('change', document.body)
