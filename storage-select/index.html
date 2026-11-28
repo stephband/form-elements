@@ -42,16 +42,18 @@
     <select is="storage-select" prefix="storage-select/" storeasdialog="store-as">
         <option value selected disabled>Storage</option>
         <hr/>
+        <option value="$open">Open file&hellip;</option>
+        <hr/>
+        <option value="$save">Save</option>
+        <option value="$save-as">Save as&hellip;</option>
+        <hr/>
         <option value="$store">Store</option>
         <option value="$store-as">Store as&hellip;</option>
         <option value="$delete">Delete</option>
-        <hr/>
-        <option value="$save-as">Save as&hellip;</option>
-        <hr name="$localstorage"/>
-        <option value="storage-select/not-in-storage">This is removed</option>
-        <option value="storage-select/nor-is-this">This is removed</option>
-        <hr/>
-        <option disabled>Disabled</option>
+        <hr name="storage" />
+        <option value="storage-select/not-in-storage">This is removed (not in localStorage)</option>
+        <option value="storage-select/nor-is-this">This is removed (not in localStorage)</option>
+        <hr name="filesystem" />
         <hr/>
         <optgroup label="Group name">
             <option value="1">One</option>
