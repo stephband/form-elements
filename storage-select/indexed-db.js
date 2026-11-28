@@ -49,11 +49,11 @@ function promisify(request) {
 }
 
 // Wait for an IDBTransaction to finish committing
-function finish(tx) {
+function finish(transaction) {
     return new Promise((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror    = () => reject(tx.error);
-        tx.onabort    = () => reject(tx.error);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror    = () => reject(transaction.error);
+        transaction.onabort    = () => reject(transaction.error);
     });
 }
 

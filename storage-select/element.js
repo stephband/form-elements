@@ -56,13 +56,26 @@ import {
 } from './indexed-db.js';
 //import createStringProperty from 'dom/element/create-string-property.js';
 
+const rextension = /\.\w{1,8}$/;
+
 const isTopWindow = (() => {
     // Test that we are not running in an iframe
     try { return window.self === window.top; }
     catch(e) { return false; }
 })();
 
+// Storing and overwriting disk file handles requires File System Access + IndexedDB
+const isFileSystem = Boolean(
+    isTopWindow
+    && window.showSaveFilePicker
+    && typeof indexedDB !== 'undefined'
+);
+
 let anchor = 0;
+
+function remove(node) {
+    node.remove();
+}
 
 function downloadAs(filename, data) {
     // Create blob from json
@@ -140,13 +153,15 @@ function insertFileOption(select, record) {
 }
 
 function restoreSelection(select, internals) {
+    const name = internals.$name.value;
     const file = internals.$file.value;
-    select.value = select.filename ? select.prefix + select.filename :
+    select.value =
         (file && select.querySelector(`option[value="$file:${ file.id }"]`)) ? '$file:' + file.id :
+        name ? select.prefix + name :
         '' ;
 }
 
-function dispatchLoaded(select, internals) {
+function triggerChange(select, internals) {
     // Re-dispatch input/change once async file data is ready
     internals.reading = true;
     try {
@@ -177,8 +192,6 @@ async function openRecentFile(select, internals, id) {
             if (option) option.remove();
             if (internals.$file.value && internals.$file.value.id === id) internals.$file.value = null;
         }
-        restoreSelection(select, internals);
-        return;
     }
 
     // Permission denied by user: restore prior selection quietly
@@ -186,22 +199,28 @@ async function openRecentFile(select, internals, id) {
         restoreSelection(select, internals);
         return;
     }
-
+console.log('RECORD', record);
     // Update state and notify listeners now that async file data is ready
-    select.filename       = '';
-    internals.$file.value = record;
-    select.data           = data;
-    select.value          = '$file:' + record.id;
-    dispatchLoaded(select, internals);
+    const handle = record.handle;
+    const { $data, $file, $name } = internals;
+    $name.value = handle.name.replace(rextension, '');
+console.log($name.value);
+    $file.value = record;
+    $data.value = data;
+    select.value = '$file:' + record.id;
+
+    triggerChange(select, internals);
 }
 
 async function showDialog(select, internals, id) {
+    const { $data, $file, $name } = internals;
+
     // Set position anchor
     const anchorname =  '--storage-select-anchor-' + (++anchor);
     select.style['anchor-name'] = anchorname;
 
     // Wait for "name" input of dialog form
-    const userInput = await requestDialog(id, select.getRootNode(), anchorname);
+    const userInput = await requestDialog(id, { name: $name.value }, anchorname, select.getRootNode());
     if (!userInput || !userInput.name) {
         restoreSelection(select, internals);
         return;
@@ -210,7 +229,7 @@ async function showDialog(select, internals, id) {
     // Store
     const name = userInput.name;
     const key  = select.prefix + name;
-    localStorage.setItem(key, JSON.stringify(select.data));
+    localStorage.setItem(key, JSON.stringify($data.value));
 
     // Create an option for key so that select.value may be set
     if (!select.querySelector('option[value="' + CSS.escape(key) + '"]')) {
@@ -232,30 +251,52 @@ async function showDialog(select, internals, id) {
     }
 
     // Update state and clear any active disk file handle
-    internals.$file.value = null;
-    select.value          = key;
-    select.filename       = name;
+    $name.value  = name;
+    $file.value  = null;
+    //$data.value = data;
+    select.value = key;
 }
 
 export default element('<select is="storage-select">', {
     construct: function(shadow, internals) {
         // Track active FileSystemFileHandle record for $save / filesystem
-        internals.$file   = Signal.of(null);
+        const $data = internals.$data = Signal.of(null);
+        const $file = internals.$file = Signal.of(null);
+        const $name = internals.$name = Signal.of();
         internals.reading = false;
 
         // Block change events following input events
         let handled = false;
 
+        function markAsHandled(e) {
+            handled = true;
+            e.stopImmediatePropagation();
+        }
+
+        events('change', this).each((e) => {
+            if (!handled) return;
+            handled = false;
+            e.stopImmediatePropagation();
+        });
+
         // Option has been chosen, intercept special values
         events('input', this).each(overload((e) => e.target.value, {
             '': noop,
 
+            '$copy': async (e) => {
+                markAsHandled(e);
+
+                const text = JSON.stringify(this.data, null, 4);
+                await navigator.clipboard.writeText(text)
+                .then(() => { console.log('Copied JSON to clipboard'); })
+                .catch((error) => { console.log(`Copy failed: ${ error.message }`); });
+            },
+
             '$store': async (e) => {
-                // Mark as handled
-                handled = true;
-                e.stopImmediatePropagation();
+                markAsHandled(e);
+
                 // If there is no current name open the Store As dialog
-                if (!this.filename) {
+                if (!$name.value) {
                     // Return select to default state
                     this.value = '';
                     // Find dialog in local root or fallback to dialog in document
@@ -266,7 +307,7 @@ export default element('<select is="storage-select">', {
                     return;
                 }
                 // Compose name
-                const key = this.prefix + this.filename;
+                const key = this.prefix + $name.value;
                 // Save under the current name
                 localStorage.setItem(key, JSON.stringify(this.data));
                 // Reselect the current option
@@ -274,9 +315,8 @@ export default element('<select is="storage-select">', {
             },
 
             '$store-as': async (e) => {
-                // Mark as handled
-                handled = true;
-                e.stopImmediatePropagation();
+                markAsHandled(e);
+
                 // Return select to default state?
                 this.value = '';
                 // Find dialog in local root or fallback to dialog in document
@@ -287,43 +327,44 @@ export default element('<select is="storage-select">', {
             },
 
             '$delete': (e) => {
-                // Mark as handled
-                handled = true;
-                e.stopImmediatePropagation();
+                markAsHandled(e);
+
                 // Remove data from localStorage
-                const key = this.prefix + this.filename;
+                const key = this.prefix + $name.value;
                 localStorage.removeItem(key);
                 // Remove option
                 this.querySelector(`[value="${ CSS.escape(key) }"]`).remove();
                 // Select default option
-                this.filename = this.value = '';
+                this.value  = '';
             },
 
             '$open': async (e) => {
-                // Mark as handled while async file picker runs
-                handled = true;
-                e.stopImmediatePropagation();
+                markAsHandled(e);
 
                 // Use the FileSystem API if available
                 if (isTopWindow && window.showOpenFilePicker) {
                     try {
                         const handle = await openFrom(slugify(this.prefix).slice(0, 32));
                         const data   = await readFileHandle(handle);
-                        if (data === undefined) {
+
+                        // No file data
+                        if (data === undefined || data === null) {
+                            console.log(`<storage-select> File contains no data (${ data })`);
                             restoreSelection(this, internals);
                             return;
                         }
+
                         const record = await addRecentFile(this.prefix, handle);
                         insertFileOption(this, record);
-                        this.filename         = '';
-                        internals.$file.value = record;
-                        this.data             = data;
+                        $name.value = handle.name.replace(rextension, '');
+                        $file.value = record;
+                        $data.value = data;
                         restoreSelection(this, internals);
-                        dispatchLoaded(this, internals);
+                        triggerChange(this, internals);
                         return;
                     }
-                    catch (err) {
-                        if (!err || err.name !== 'AbortError') throw err;
+                    catch (error) {
+                        if (!error || error.name !== 'AbortError') throw error;
                         restoreSelection(this, internals);
                         return;
                     }
@@ -337,47 +378,45 @@ export default element('<select is="storage-select">', {
                 }
 
                 const data = JSON.parse(await file.text());
-                this.filename         = '';
-                internals.$file.value = null;
-                this.data             = data;
-                this.value            = '';
-                dispatchLoaded(this, internals);
+                $data.value = data;
+                $file.value = null;
+                $name.value = file.name.replace(rextension, '');
+                this.value  = '';
+                triggerChange(this, internals);
             },
 
             '$save': async (e) => {
-                // Mark as handled
-                handled = true;
-                e.stopImmediatePropagation();
+                markAsHandled(e);
+
                 // Overwrite active file handle in place when available
-                const file = internals.$file.value;
-                if (file) {
-                    try { await writeFileHandle(file.handle, this.data); }
+                if ($file.value) {
+                    try { await writeFileHandle($file.value.handle, $data.value); }
                     catch (err) { if (!err || err.name !== 'AbortError') throw err; }
                 }
+
                 // Restore menu selection
                 restoreSelection(this, internals);
             },
 
             '$save-as': async (e) => {
-                // Mark as handled
-                handled = true;
-                e.stopImmediatePropagation();
-                const current   = internals.$file.value;
-                const suggested = (this.filename || (current && current.name.replace(/\.json$/i, '')) || 'untitled') + '.json';
+                markAsHandled(e);
+
+                const current   = $file.value;
+                const suggested = ($name.value || (current && current.name.replace(/\.json$/i, '')) || 'untitled') + '.json';
 
                 // Use the FileSystem API if available
                 if (isTopWindow && window.showSaveFilePicker) {
                     try {
-                        const handle = await saveAs(suggested, this.data, slugify(this.prefix).slice(0, 32));
+                        const handle = await saveAs(suggested, $data.value, slugify(this.prefix).slice(0, 32));
                         const record = await addRecentFile(this.prefix, handle);
                         if (record) {
                             insertFileOption(this, record);
-                            this.filename         = '';
-                            internals.$file.value = record;
+                            $name.value = '';
+                            $file.value = record;
                         }
                     }
-                    catch (err) {
-                        if (!err || err.name !== 'AbortError') throw err;
+                    catch (error) {
+                        if (!error || error.name !== 'AbortError') throw error;
                     }
                 }
                 // Fall back to an automatically clicked download link
@@ -395,34 +434,29 @@ export default element('<select is="storage-select">', {
 
                 // Selected a recent file handle stored in IndexedDB
                 if (this.value.startsWith('$file:')) {
-                    handled = true;
-                    e.stopImmediatePropagation();
+                    markAsHandled(e);
                     openRecentFile(this, internals, Number(this.value.slice(6)));
                     return;
                 }
 
-                // Selecting anything other than a recent file clears active disk handle
-                internals.$file.value = null;
+                // Selecting anything other than a file clears filesystem handle
+                $file.value = null;
 
-                // If not a prefixed option selected...
-                if (!this.value.startsWith(this.prefix)) {
-                    this.filename = '';
+                // If a prefixed option is selected...
+                if (this.value.startsWith(this.prefix)) {
+                    // Get it from storage...
+                    const json = localStorage.getItem(this.value);
+                    // And parse it as data
+                    $data.value = JSON.parse(json);
+                    // Get ame from storage key minus prefix
+                    $name.value = this.value.slice(this.prefix.length);
                     return;
                 }
 
-                // then parse it as .data
-                const json = localStorage.getItem(this.value);
-                const data = JSON.parse(json);
-                this.filename = this.value.slice(this.prefix.length);
-                this.data = data;
+                $data.value     = null;
+                $name.value = null;
             }
         }));
-
-        events('change', this).each((e) => {
-            if (!handled) return;
-            handled = false;
-            e.stopImmediatePropagation();
-        });
 
         // Update list of items from localStorage when select is focused
         events('focus', this).each(() => {
@@ -444,7 +478,7 @@ export default element('<select is="storage-select">', {
 
             // Populate recently saved FileSystemFileHandles from IndexedDB when marker is present
             const recent = this.querySelector('[name="filesystem"]');
-            if (recent && isTopWindow && window.showSaveFilePicker) getRecentFiles(prefix).then((files) => {
+            if (recent && isFileSystem) getRecentFiles(prefix).then((files) => {
                 updateNodes(files, this, recent.nextElementSibling,
                     // Create node from recent file record
                     (file) => create('option', { value: '$file:' + file.id, text: file.name }),
@@ -458,27 +492,45 @@ export default element('<select is="storage-select">', {
     },
 
     connect: function(shadow, internals) {
+        const { $data, $file, $name } = internals;
+
+        // Remove $save and filesystem when we have no access to filesystem handles
+        if (!isFileSystem) {
+            this
+            .querySelectorAll('option[value="$save"], [name="filesystem"]')
+            .forEach(remove);
+        }
+
+        // Select default option and update state
+        //$file.value = null;
+        //$name.value = '';
+        //this.value = '';
+
         // Return array of render signals
         return [
+            // Respond to data, file and name updates
             Signal.tick(() => {
-                // Disable $store/$delete without a localStorage item, and $save without a file handle
-                const { options, filename } = this;
-                const file = internals.$file.value;
-                let n = -1, option;
-                while (option = options[++n]) {
-                    if (option.value === '$delete' || option.value === '$store') {
-                        option.disabled = !filename;
-                    }
-                    else if (option.value === '$save') {
-                        option.disabled = !file;
-                    }
-                }
-            }),
-
-            Signal.frame(() => {
-                // Select default option and update state
-                internals.$file.value = null;
-                this.filename = this.value = '';
+                const data = $data.value;
+                const file = $file.value;
+                const name = $name.value;
+                // Disable $copy when data is not available
+                const copyOption = this.querySelector('[value="$copy"]');
+                if (copyOption) copyOption.disabled = !data;
+                // Disable $save-as when data is not available
+                const saveAsOption = this.querySelector('[value="$save-as"]');
+                if (saveAsOption) saveAsOption.disabled = !data;
+                // Disable $store-as when data is not available
+                const storeAsOption = this.querySelector('[value="$store-as"]');
+                if (storeAsOption) storeAsOption.disabled = !data;
+                // Disable $store when data or name are not available
+                const storeOption = this.querySelector('[value="$store"]');
+                if (storeOption) storeOption.disabled = !(data && name);
+                // Disable $delete when data or name are not available
+                const deleteOption = this.querySelector('[value="$delete"]');
+                if (deleteOption) deleteOption.disabled = !(data && name);
+                // Disable $save when storage$file is not available
+                const saveOption = this.querySelector('[value="$save"]');
+                if (saveOption) saveOption.disabled = !(data && file);
             })
         ];
     }
@@ -493,7 +545,7 @@ export default element('<select is="storage-select">', {
     }),
 
     // Declare filename property
-    filename: createStringAttribute('filename'),
+    //filename: createStringAttribute('filename'),
 
     // Data is the parsed data object from storage
     data:     createObjectAttribute('data')
