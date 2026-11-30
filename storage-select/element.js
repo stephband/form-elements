@@ -276,6 +276,8 @@ export default element('<select is="storage-select">', {
         events('change', this).each((e) => {
             if (!handled) return;
             handled = false;
+            // Return select to default state
+            this.value = '';
             e.stopImmediatePropagation();
         });
 
@@ -297,8 +299,6 @@ export default element('<select is="storage-select">', {
 
                 // If there is no current name open the Store As dialog
                 if (!$name.value) {
-                    // Return select to default state
-                    this.value = '';
                     // Find dialog in local root or fallback to dialog in document
                     const id = this.getAttribute('storeasdialog');
                     await showDialog(this, internals, id);
@@ -311,7 +311,7 @@ export default element('<select is="storage-select">', {
                 // Save under the current name
                 localStorage.setItem(key, JSON.stringify(this.data));
                 // Reselect the current option
-                this.value = key;
+                this.value = '';
             },
 
             '$store-as': async (e) => {
@@ -448,13 +448,30 @@ export default element('<select is="storage-select">', {
                     const json = localStorage.getItem(this.value);
                     // And parse it as data
                     $data.value = JSON.parse(json);
-                    // Get ame from storage key minus prefix
+                    // Get name from storage key minus prefix
                     $name.value = this.value.slice(this.prefix.length);
-                    return;
+                }
+                else {
+                    $data.value = null;
+                    $name.value = null;
                 }
 
-                $data.value     = null;
-                $name.value = null;
+                const key = this.value;
+
+                // Split key by group:token
+                const [group, token] = key.split('/');
+                if (token === undefined) return;
+                // Find all options belonging to the same group
+                e.target
+                .querySelectorAll(`[value^="${ group }/"]`)
+                .forEach((option) => {
+                    // Remove tick
+                    option.textContent = option.textContent.replace(' ✓', '');
+                    // Add tick to option whose value ends with token
+                    if (option.value.endsWith(token)) option.textContent += ' ✓';
+                });
+
+                this.value = '';
             }
         }));
 
