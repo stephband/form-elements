@@ -151,8 +151,8 @@ export default {
 
             // Attempt to avoid rounding errors
             input.value =
-                Math.abs(value) < 0.1 ? value.toPrecision(1) :
-                Math.abs(value) < 10  ? value.toPrecision(2) :
+                parseFloat(input.step) ? parseFloat(value.toFixed(10)) :
+                Math.abs(value) < 10   ? parseFloat(value.toPrecision(2)) :
                 Math.round(value);
 
             // Send input and change events
